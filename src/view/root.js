@@ -7,6 +7,7 @@ import { settings, cardSizeNow } from "../core/settings.js";
 const PAGE_CSS = `
 [data-hqolb-hidden] { display: none !important; }
 [data-hqolb-wide] { max-width: none !important; }
+[data-hqolb-grow] { flex: 1 1 0 !important; min-width: 0 !important; }
 hqolb-root { display: block; }
 /* The lightbox covers the window: the page under it doesn't scroll. */
 html[data-hqolb-lightbox] { overflow: hidden !important; }

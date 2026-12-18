@@ -16,6 +16,7 @@ const infoOf = (it) => Object.fromEntries(Object.entries(it).filter(([k]) => !NO
 
 const HIDDEN = "data-hqolb-hidden";
 const WIDE = "data-hqolb-wide"; // an ancestor of our host whose max-width we lifted (area.widen)
+const GROW = "data-hqolb-grow"; // an ancestor that is a flex item: it takes the free width
 
 export class AreaController {
   constructor(ctx, route, area, { primary, restore }) {
@@ -93,6 +94,7 @@ export class AreaController {
     if (host.nextElementSibling !== container) container.before(host);
     this.hide(container);
     if (this.area.widen) this.widen(host);
+    this.grow(host);
     for (const sel of this.area.hide || []) document.querySelectorAll(sel).forEach((el) => this.hide(el));
   }
 
@@ -109,6 +111,22 @@ export class AreaController {
     this.wideEls = want;
   }
 
+  /**
+   * Ancestors that sit in a row flexbox size to their content; with the site's
+   * thumbnails hidden that's almost nothing, and the grid shrinks to one column.
+   * Let them take the free width instead.
+   */
+  grow(host) {
+    const want = new Set();
+    for (let el = host.parentElement; el && el !== document.body; el = el.parentElement) {
+      const p = el.parentElement && getComputedStyle(el.parentElement);
+      if (p && /flex/.test(p.display) && !/column/.test(p.flexDirection)) want.add(el);
+    }
+    for (const el of this.growEls || []) if (!want.has(el)) el.removeAttribute(GROW);
+    for (const el of want) if (!el.hasAttribute(GROW)) el.setAttribute(GROW, "");
+    this.growEls = want;
+  }
+
   hide(el) {
     if (!el.hasAttribute(HIDDEN)) el.setAttribute(HIDDEN, "");
     this.hiddenEls.add(el);
@@ -121,6 +139,7 @@ export class AreaController {
     for (const el of this.hiddenEls) el.removeAttribute(HIDDEN);
     this.hiddenEls.clear();
     for (const el of this.wideEls) el.removeAttribute(WIDE);
+    for (const el of this.growEls || []) el.removeAttribute(GROW);
     this.wideEls.clear();
     this.view?.destroy();
   }
