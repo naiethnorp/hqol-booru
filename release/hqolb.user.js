@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL Booru
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.0.0
+// @version     1.0.1
 // @description Your QoL Booru Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -3043,6 +3043,7 @@ textarea.wide-input { resize: vertical; }
   var PAGE_CSS = `
 [data-hqolb-hidden] { display: none !important; }
 [data-hqolb-wide] { max-width: none !important; }
+[data-hqolb-grow] { flex: 1 1 0 !important; min-width: 0 !important; }
 hqolb-root { display: block; }
 /* The lightbox covers the window: the page under it doesn't scroll. */
 html[data-hqolb-lightbox] { overflow: hidden !important; }
@@ -4866,6 +4867,7 @@ html[data-hqolb-lightbox] { overflow: hidden !important; }
   var infoOf = (it) => Object.fromEntries(Object.entries(it).filter(([k]) => !NOT_INFO.has(k)));
   var HIDDEN = "data-hqolb-hidden";
   var WIDE = "data-hqolb-wide";
+  var GROW = "data-hqolb-grow";
   var AreaController = class {
     constructor(ctx, route, area, { primary, restore }) {
       this.ctx = ctx;
@@ -4938,6 +4940,7 @@ html[data-hqolb-lightbox] { overflow: hidden !important; }
       if (host.nextElementSibling !== container) container.before(host);
       this.hide(container);
       if (this.area.widen) this.widen(host);
+      this.grow(host);
       for (const sel of this.area.hide || []) document.querySelectorAll(sel).forEach((el) => this.hide(el));
     }
     /** Lift max-width on the site's wrappers around our host, so the grid can use the page width. */
@@ -4951,6 +4954,21 @@ html[data-hqolb-lightbox] { overflow: hidden !important; }
       for (const el of want) el.setAttribute(WIDE, "");
       this.wideEls = want;
     }
+    /**
+     * Ancestors that sit in a row flexbox size to their content; with the site's
+     * thumbnails hidden that's almost nothing, and the grid shrinks to one column.
+     * Let them take the free width instead.
+     */
+    grow(host) {
+      const want = /* @__PURE__ */ new Set();
+      for (let el = host.parentElement; el && el !== document.body; el = el.parentElement) {
+        const p = el.parentElement && getComputedStyle(el.parentElement);
+        if (p && /flex/.test(p.display) && !/column/.test(p.flexDirection)) want.add(el);
+      }
+      for (const el of this.growEls || []) if (!want.has(el)) el.removeAttribute(GROW);
+      for (const el of want) if (!el.hasAttribute(GROW)) el.setAttribute(GROW, "");
+      this.growEls = want;
+    }
     hide(el) {
       if (!el.hasAttribute(HIDDEN)) el.setAttribute(HIDDEN, "");
       this.hiddenEls.add(el);
@@ -4962,6 +4980,7 @@ html[data-hqolb-lightbox] { overflow: hidden !important; }
       for (const el of this.hiddenEls) el.removeAttribute(HIDDEN);
       this.hiddenEls.clear();
       for (const el of this.wideEls) el.removeAttribute(WIDE);
+      for (const el of this.growEls || []) el.removeAttribute(GROW);
       this.wideEls.clear();
       this.view?.destroy();
     }
@@ -5794,8 +5813,8 @@ html[data-hqolb-lightbox] { overflow: hidden !important; }
   }
 
   // src/main.js
-  var VERSION = "1.0.0";
-  var BUILD = "2026-12-18T10:56:32.794Z";
+  var VERSION = "1.0.1";
+  var BUILD = "2026-12-18T11:50:46.605Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqolb] v${VERSION} (${BUILD}) on ${site.id}`);
