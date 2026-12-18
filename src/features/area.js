@@ -7,6 +7,11 @@ import { waitFor } from "../core/dom.js";
 import { settings } from "../core/settings.js";
 import { log } from "../core/log.js";
 import { toast } from "../view/toast.js";
+import { probeDuration } from "../core/probe.js";
+
+/** Item fields that are per-user or per-view, not post info to cache. */
+const NOT_INFO = new Set(["fav", "status", "error", "read", "id"]);
+const infoOf = (it) => Object.fromEntries(Object.entries(it).filter(([k]) => !NOT_INFO.has(k)));
 
 const HIDDEN = "data-hqolb-hidden";
 const WIDE = "data-hqolb-wide"; // an ancestor of our host whose max-width we lifted (area.widen)
@@ -131,6 +136,7 @@ export class AreaController {
       store.pageLoaded = Math.max(store.pageLoaded, n);
       const added = store.add(items);
       this.queueInfo(added);
+      this.probeVideos(added);
       for (const it of added) if (this.stale?.has(it.id)) this.needInfo(it, 1, true, true);
       return true;
     } catch (e) {
@@ -168,10 +174,11 @@ export class AreaController {
     const { ctx } = this;
     const hit = ctx.galleries?.peek(it.id);
     if (hit?.gone) Object.assign(it, { status: "error", error: "Not found" });
-    else if (hit && it.tags == null) {
+    else if (hit && ctx.site.needsInfo(it)) {
+      // The list gave less than the cache has (untyped tags, no file size): use the cache.
       Object.assign(it, hit.info, { status: "ok" });
       if (hit.stale) (this.stale ||= new Set()).add(it.id);
-    }
+    } else if (hit && it.media === "video" && it.duration == null && hit.info?.duration != null) it.duration = hit.info.duration;
     if (it.fav == null && ctx.favIds) it.fav = ctx.favIds.has(it.id);
     it.read = settings.get("readerRemember") ? ctx.reading?.get(it.id) || null : null;
   }
@@ -221,7 +228,9 @@ export class AreaController {
       this.stale?.delete(it.id);
       const patch = { ...keep, status: "ok" };
       if (info.fav != null) patch.fav = info.fav;
+      if (it.duration != null && patch.duration == null) delete patch.duration;
       store.update(it.id, patch);
+      this.probeVideos([store.items.get(it.id)]);
     } catch (e) {
       if (this.dead || e.kind === "aborted") return;
       if (e.status === 404) ctx.galleries?.putGone(it.id);
@@ -232,6 +241,33 @@ export class AreaController {
       if (!quiet) this.infoDone++;
       this.updateProgress();
     }
+  }
+
+  /** Read the length of videos the site gives none for, one at a time, and cache it. */
+  probeVideos(items) {
+    for (const it of items) {
+      if (it?.media === "video" && it.duration == null && it.file && !this.probed?.has(it.id)) {
+        (this.probed ||= new Set()).add(it.id);
+        (this.probeList ||= []).push(it.id);
+      }
+    }
+    if (this.probing || !this.probeList?.length) return;
+    this.probing = true;
+    const next = async () => {
+      const id = this.probeList.shift();
+      if (this.dead || id == null) {
+        this.probing = false;
+        return;
+      }
+      const it = this.store.items.get(id);
+      const d = it?.file ? await probeDuration(it.file) : null;
+      if (d != null && !this.dead) {
+        this.store.update(id, { duration: d });
+        this.ctx.galleries?.put(id, infoOf(this.store.items.get(id)));
+      }
+      next();
+    };
+    next();
   }
 
   updateProgress() {
