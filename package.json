@@ -1,0 +1,19 @@
+{
+  "name": "hqol-booru",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Your QoL Booru Tools",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "test": "node --test test/*.test.mjs",
+    "release": "node build.mjs && mkdir -p release && cp dist/hqolb.user.js release/hqolb.user.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
+    "linkedom": "^0.18.15"
+  }
+}

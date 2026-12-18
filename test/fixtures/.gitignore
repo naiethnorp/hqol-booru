@@ -1,0 +1,4 @@
+# Fixtures captured while logged in contain account data (favorites, user id,
+# profile links). They stay local only.
+*/favorites.*
+*/*-loggedin.*
