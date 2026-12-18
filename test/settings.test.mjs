@@ -23,7 +23,8 @@ test("card size, defaults, mode values", async () => {
   const { cardSizeNow, NARROW_PX } = await import("../src/core/settings.js");
   assert.equal(fromStored({}).cardSize, "auto");
   assert.equal(fromStored({}).version, 1);
-  assert.equal(fromStored({}).readerPreload, 20);
+  assert.equal(fromStored({}).lightboxPreload, 2);
+  assert.equal(fromStored({}).lightbox, true);
   assert.equal(fromStored({}).infiniteScroll, false);
   assert.equal(cardSizeNow("auto", 390), "s");
   assert.equal(cardSizeNow("auto", NARROW_PX), "m");

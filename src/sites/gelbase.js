@@ -330,5 +330,8 @@ export function gelbooruSite(cfg) {
     pageHref(loc, n) {
       return htmlUrl(loc, n);
     },
+
+    postHref: (id) => `/index.php?page=post&s=view&id=${id}`,
+    searchHref: (name) => `/index.php?page=post&s=list&tags=${encodeURIComponent(name.replace(/ /g, "_"))}`,
   };
 }

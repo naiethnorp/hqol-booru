@@ -77,3 +77,14 @@ test("danbooru: id cursors for later pages, not for other orders", () => {
   assert.equal(db.canCursor(loc("?tags=cat+order:score")), false);
   assert.equal(db.canCursor(loc("?tags=random:20")), false);
 });
+
+test("danbooru: post page -> typed tags and file info", () => {
+  const p = db.parsePostPage(doc("danbooru/post.html"));
+  assert.equal(p.media, "video");
+  assert.equal(p.ext, "mp4");
+  assert.deepEqual([p.width, p.height, p.rating, p.score], [1280, 720, "e", 3]);
+  assert.ok(p.tags.some((t) => t.ns === "artist" && t.name === "pink pet bottle"));
+  assert.ok(p.tags.some((t) => t.ns === "meta" && t.name === "animated"));
+  assert.equal(site.postHref("5"), "/posts/5");
+  assert.equal(site.searchHref("blue archive"), "/posts?tags=blue_archive");
+});

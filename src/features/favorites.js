@@ -56,7 +56,7 @@ export function initFavorites(app) {
     app.events.emit("favs");
   };
 
-  /** Add or remove a favorite with the site's own endpoint (the reader's ♥). Returns the new state. */
+  /** Add or remove a favorite with the site's own endpoint (no button uses it yet). Returns the new state. */
   app.setFavorite = async (id, on) => {
     if (!fav.set) throw new Error("not supported on this site");
     const now = await fav.set(app, id, on);

@@ -10,6 +10,8 @@ import { langName } from "./flags.js";
 import { highlightBadge } from "./badge.js";
 import { shownAs } from "../core/highlight.js";
 import { settings } from "../core/settings.js";
+import { RATINGS } from "../core/media.js";
+import { parseRules } from "../core/caption.js";
 
 const MODES = [
   ["all", "All", "▦", "All galleries, ticked tags highlighted (h)"],
@@ -140,6 +142,8 @@ export class AreaView {
       settings.on("change", ({ key }) => {
         applyTheme(this.host);
         if (key === "sort" || key === "*") this.applySort();
+        // New caption rules or captions turned on/off: redraw the cards.
+        if (key === `sites.${this.site.id}.captionRules` || key === "showTitle") this.refreshAll();
       }),
     ];
     // "Auto" card size follows the window width (phone rotated, window resized).
@@ -311,6 +315,26 @@ export class AreaView {
     }, 150);
   }
 
+  /** Ids of the cards shown, in the order shown (sort and filters applied). */
+  visibleIds() {
+    const cards = [...this.grid.children].filter((el) => el.classList.contains("card") && !el.classList.contains("hidden"));
+    const pos = new Map(cards.map((el, i) => [el, i]));
+    const ord = (el) => (el.style.order === "" ? 0 : Number(el.style.order));
+    cards.sort((a, b) => ord(a) - ord(b) || pos.get(a) - pos.get(b));
+    return cards.map((el) => el.dataset.id);
+  }
+
+  /** The site's caption rules, parsed once per change of the setting. */
+  captionRules() {
+    const raw = settings.site(this.site.id).captionRules || {};
+    const key = JSON.stringify(raw);
+    if (key !== this._rulesKey) {
+      this._rulesKey = key;
+      this._rules = Object.fromEntries(Object.entries(raw).map(([ns, text]) => [ns, parseRules(text)]));
+    }
+    return this._rules;
+  }
+
   panelStateKey() {
     return `${this.store.rev}:${this.filter.rev}`;
   }
@@ -328,6 +352,27 @@ export class AreaView {
     clear(panel);
     const counts = this.store.tagCounts();
     const f = this.filter;
+
+    // Rating and media type (Tags panel): show only the ticked ones; none ticked = all.
+    if (P.languages) {
+      const group = (field, setName, title, labels, order) => {
+        const counts = this.store.fieldCounts(field);
+        const values = order.filter((v) => counts.has(v));
+        if (!values.length) return null;
+        const set = f[setName];
+        return h(
+          "div",
+          null,
+          h("div", { class: "group-head" }, title, h("span", { class: "muted", text: set.size ? "" : "(all shown)" }), h("span", { class: "grow" }),
+            set.size ? h("button", { class: "link", text: "Show all", onclick: () => { set.clear(); f.emit("change", { what: setName }); } }) : null),
+          h("div", { class: "tags" }, values.map((v) => this.tagChip({ label: labels[v], count: counts.get(v), on: set.has(v), onchange: (on) => f.toggleIn(setName, v, on) }))),
+        );
+      };
+      const rg = group("rating", "ratings", "Rating", RATINGS, ["g", "s", "q", "e"]);
+      const md = group("media", "media", "Type", { image: "Image", animated: "Animated", video: "Video" }, ["image", "animated", "video"]);
+      if (rg) panel.append(rg);
+      if (md) panel.append(md);
+    }
 
     // Languages (Tags panel)
     if (P.languages && this.site.capabilities?.language) {
@@ -586,7 +631,12 @@ export class AreaView {
   onAdd(items) {
     const frag = document.createDocumentFragment();
     for (const it of items) {
-      const card = createCard(it, { onRetry: (x) => this.actions.retry(x), onInfo: (x) => this.openSheet(x.id) });
+      const card = createCard(it, { onRetry: (x) => this.actions.retry(x), onInfo: (x) => this.openSheet(x.id), captionRules: () => this.captionRules() });
+      // A plain click opens the lightbox; middle / Ctrl / Shift clicks stay links.
+      card.el.addEventListener("click", (e) => {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+        if (this.actions.open?.(card.el.dataset.id)) e.preventDefault();
+      });
       card.update(it, this.filter.classify(it));
       this.cards.set(it.id, card);
       frag.append(card.el);

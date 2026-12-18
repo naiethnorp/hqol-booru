@@ -61,3 +61,42 @@ export function captionLines(item, { rules = {}, max = 45, ns = CAPTION_NS } = {
   }
   return lines;
 }
+
+/**
+ * Caption rules as text, one line each (per namespace):
+ *   from = to     show "from" as "to"
+ *   name =        don't show it
+ *   name*         any name containing "name" shows as "name"
+ *   # note        ignored
+ * -> { alias, drop, collapse }
+ */
+export function parseRules(text) {
+  const out = { alias: {}, drop: [], collapse: [] };
+  for (let line of String(text || "").split("\n")) {
+    line = line.replace(/#.*$/, "").trim();
+    if (!line) continue;
+    const norm = (s) => s.toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ").trim();
+    const eq = line.indexOf("=");
+    if (eq >= 0) {
+      const from = norm(line.slice(0, eq));
+      const to = line.slice(eq + 1).replace(/\s+/g, " ").trim(); // shown as written
+      if (!from) continue;
+      if (to) out.alias[from] = to;
+      else out.drop.push(from);
+    } else if (line.endsWith("*")) {
+      const c = norm(line.slice(0, -1));
+      if (c) out.collapse.push(c);
+    }
+  }
+  return out;
+}
+
+/** Rules object -> the text form (for the editor). */
+export function rulesText(rules) {
+  if (!rules) return "";
+  return [
+    ...(rules.collapse || []).map((c) => `${c}*`),
+    ...Object.entries(rules.alias || {}).map(([a, b]) => `${a} = ${b}`),
+    ...(rules.drop || []).map((d) => `${d} =`),
+  ].join("\n");
+}

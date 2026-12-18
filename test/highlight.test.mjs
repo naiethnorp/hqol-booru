@@ -65,3 +65,11 @@ test("hide tags: yaoi by default, a site's own list wins, export names the kind"
   assert.equal(JSON.parse(text).hqolb, "hide-tags");
   assert.deepEqual(importList(text), cleanList(defaultHidden()));
 });
+
+test("entries keep match / unless lists, cleaned; none when empty", async () => {
+  const { cleanEntry } = await import("../src/core/highlight.js");
+  assert.deepEqual(cleanEntry({ name: "Netorare", match: ["cuckold", "Netorare", " ", "cuckold"], unless: "vanilla, wholesome" }), {
+    name: "netorare", code: "", color: "", enabled: true, match: ["cuckold"], unless: ["vanilla", "wholesome"],
+  });
+  assert.equal("match" in cleanEntry({ name: "x", match: [] }), false);
+});

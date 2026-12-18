@@ -107,3 +107,21 @@ test("authors: a list entry matches the artist tag; picked authors by their tag"
   assert.equal(f.classify({ id: "7", tags: [tag("artist", "baz")] }).highlighted, true);
   assert.deepEqual(["author:foo", "artist:x", "character:x", "tag", "general:x"].map(isAuthorKey), [true, true, false, false, false]);
 });
+
+test("tag groups: match tags count as the entry, unless tags cancel it", () => {
+  const ntr = { name: "netorare", code: "N", color: "", enabled: true, match: ["cuckold"], unless: ["vanilla"] };
+  const evil = { name: "evil", code: "E", color: "", enabled: true, match: ["rape", "blackmail"] };
+  const f = new FilterState({ mode: "only", highlightTags: [ntr], hiddenTags: [evil], marked: ["netorare"], hidden: ["evil"] });
+  const byName = f.classify({ id: "1", tags: [tag("general", "netorare")] });
+  const byMatch = f.classify({ id: "2", tags: [tag("tag", "cuckold")] });
+  const cancelled = f.classify({ id: "3", tags: [tag("general", "netorare"), tag("general", "vanilla")] });
+  assert.deepEqual([byName.highlighted, byMatch.highlighted, cancelled.highlighted], [true, true, false]);
+  assert.deepEqual(byMatch.highlights, [ntr]);
+  assert.deepEqual(byMatch.picked, [], "shown as the entry's chip");
+  assert.deepEqual(cancelled.highlights, []);
+  assert.equal(cancelled.visible, false, "only mode: not highlighted");
+  const hidden = f.classify({ id: "4", tags: [tag("general", "blackmail")] });
+  assert.deepEqual(hidden.blocked, [evil]);
+  f.toggleHidden("evil", false);
+  assert.deepEqual(f.classify({ id: "5", tags: [tag("general", "blackmail")] }).blocked, []);
+});

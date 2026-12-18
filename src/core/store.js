@@ -2,7 +2,7 @@
 // AreaStore (one per list area: its items, order and page range).
 
 import { Emitter } from "./events.js";
-import { tagKey, highlightsOf, authorsOf, authorKey, PLAIN_NS, AUTHOR_NS } from "./model.js";
+import { tagKey, highlightsOf, cancelledOf, authorsOf, authorKey, PLAIN_NS, AUTHOR_NS } from "./model.js";
 
 /**
  * Two modes: "all" shows every gallery, "only" just those with a highlighted
@@ -22,13 +22,16 @@ export class FilterState extends Emitter {
   // removed. Keys as tagKey() gives them, a bare name for plain tags. A key is
   // in one set at most.
   // Author lists (highlightAuthors, hiddenAuthors) tick with authorKey(name).
-  constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], highlightTags = [], hiddenTags = [], highlightAuthors = [], hiddenAuthors = [] } = {}) {
+  constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], ratings = [], media = [], highlightTags = [], hiddenTags = [], highlightAuthors = [], hiddenAuthors = [] } = {}) {
     super();
     this.mode = normMode(mode);
     this.hideMode = normHideMode(hideMode);
     this.hidden = new Set(hidden);
     this.marked = new Set([...marked].filter((k) => !this.hidden.has(k)));
     this.languages = new Set(languages);
+    // Ratings (g s q e) and media types (image animated video) shown; empty = all.
+    this.ratings = new Set(ratings);
+    this.media = new Set(media);
     this.highlightTags = highlightTags;
     this.hiddenTags = hiddenTags;
     this.highlightAuthors = highlightAuthors;
@@ -87,6 +90,13 @@ export class FilterState extends Emitter {
     this.emit("change", { what: "tags" });
   }
 
+  /** Show or stop showing a rating or media type ("ratings" | "media"). */
+  toggleIn(field, value, on = !this[field].has(value)) {
+    if (on) this[field].add(value);
+    else this[field].delete(value);
+    this.emit("change", { what: field });
+  }
+
   toggleLanguage(code, on = !this.languages.has(code)) {
     if (on) this.languages.add(code);
     else this.languages.delete(code);
@@ -130,9 +140,9 @@ export class FilterState extends Emitter {
   /** How an item should look right now (cached until the filter or the item's tags/language change). */
   classify(item) {
     const hit = this._cls.get(item);
-    if (hit && hit.rev === this.rev && hit.tags === item.tags && hit.language === item.language) return hit.result;
+    if (hit && hit.rev === this.rev && hit.tags === item.tags && hit.language === item.language && hit.rating === item.rating && hit.media === item.media) return hit.result;
     const result = this._classify(item);
-    this._cls.set(item, { rev: this.rev, tags: item.tags, language: item.language, result });
+    this._cls.set(item, { rev: this.rev, tags: item.tags, language: item.language, rating: item.rating, media: item.media, result });
     return result;
   }
 
@@ -142,7 +152,10 @@ export class FilterState extends Emitter {
     const highlights = [...tagHits, ...authorHits];
     const hlKeys = new Set(tagHits.map((w) => w.name));
     const hlAuthors = new Set(authorHits.map((w) => w.name));
-    const markedTags = (item.tags || []).filter((t) => this.isMarked(t));
+    // A tag that is a list entry's name but cancelled by its unless tags doesn't count.
+    const cancelled = cancelledOf(item, [...this.highlightTags, ...this.hiddenTags]);
+    const live = (t) => !(PLAIN_NS.has(t.ns) && cancelled.has(t.name));
+    const markedTags = (item.tags || []).filter((t) => live(t) && this.isMarked(t));
     const markedHighlights = [
       ...tagHits.filter((w) => this.marked.has(w.name)),
       ...authorHits.filter((w) => this.marked.has(authorKey(w.name))),
@@ -150,9 +163,13 @@ export class FilterState extends Emitter {
     // Ticked tags a list entry already shows as a chip aren't repeated by name.
     const listed = (t) => (PLAIN_NS.has(t.ns) && hlKeys.has(t.name)) || (AUTHOR_NS.has(t.ns) && hlAuthors.has(t.name));
     const markedOther = markedTags.filter((t) => !listed(t));
-    const isMarked = markedTags.length > 0;
+    // Group entries (match tags) are ticked by the entry's name.
+    const isMarked = markedTags.length > 0 || markedHighlights.length > 0;
     const known = item.tags != null;
-    const langOk = !this.languages.size || this.languages.has(item.language || "other");
+    const langOk =
+      (!this.languages.size || this.languages.has(item.language || "other")) &&
+      (!this.ratings.size || !item.rating || this.ratings.has(item.rating)) &&
+      (!this.media.size || !item.media || this.media.has(item.media));
 
     // Hidden tags present, as entries for chips: the hide list's own entry
     // (code, color) or a plain one for a picked tag; one chip per name.
@@ -161,13 +178,15 @@ export class FilterState extends Emitter {
     const entryFor = (t) =>
       (PLAIN_NS.has(t.ns) && hideByName.get(t.name)) ||
       (AUTHOR_NS.has(t.ns) && this.hidden.has(authorKey(t.name)) && hideAuthorByName.get(t.name)) || { name: t.name, code: "", color: "" };
+    const hiddenGroups = highlightsOf(item, this.hiddenTags).filter((e) => this.hidden.has(e.name));
     const blocked = [
-      ...new Map(
-        (item.tags || [])
-          .filter((t) => this.isHidden(t))
+      ...new Map([
+        ...(item.tags || [])
+          .filter((t) => live(t) && this.isHidden(t))
           .map((t) => entryFor(t))
           .map((e) => [e.name, e]),
-      ).values(),
+        ...hiddenGroups.map((e) => [e.name, e]),
+      ]).values(),
     ];
 
     let visible = langOk;
@@ -186,7 +205,7 @@ export class FilterState extends Emitter {
   }
 
   toJSON() {
-    return { mode: this.mode, hideMode: this.hideMode, marked: [...this.marked], hidden: [...this.hidden], languages: [...this.languages] };
+    return { mode: this.mode, hideMode: this.hideMode, marked: [...this.marked], hidden: [...this.hidden], languages: [...this.languages], ratings: [...this.ratings], media: [...this.media] };
   }
 }
 
@@ -260,6 +279,15 @@ export class AreaStore extends Emitter {
 
   languageCounts() {
     return this._cached("languages", () => this._languageCounts());
+  }
+
+  /** Map value -> count of a field over current items (rating, media); unknown values left out. */
+  fieldCounts(field) {
+    return this._cached(`field:${field}`, () => {
+      const counts = new Map();
+      for (const it of this.items.values()) if (it[field]) counts.set(it[field], (counts.get(it[field]) || 0) + 1);
+      return counts;
+    });
   }
 
   _languageCounts() {

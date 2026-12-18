@@ -11,7 +11,7 @@ const SIZES_PX = { s: 200, m: 260, l: 340 };
 const MAX_TALL = 1.6;
 const MAX_WIDE = 0.6;
 
-export function createCard(item, { onRetry, onInfo } = {}) {
+export function createCard(item, { onRetry, onInfo, captionRules } = {}) {
   const img = h("img", { loading: "lazy", decoding: "async", alt: "", referrerpolicy: "no-referrer-when-downgrade" });
   const tl = h("div", { class: "ov tl" });
   // Top right: the ♥, then the info button (touch screens only, see styles: no hover there).
@@ -50,7 +50,7 @@ export function createCard(item, { onRetry, onInfo } = {}) {
     current = it;
     el.href = it.url;
     clear(title);
-    for (const line of captionLines(it)) title.append(h("div", { class: ["cap-line", line.ns], text: line.text, title: line.names.join(", ") }));
+    for (const line of captionLines(it, { rules: captionRules?.() || {} })) title.append(h("div", { class: ["cap-line", line.ns], text: line.text, title: line.names.join(", ") }));
     el.title = "";
     if (it.thumb !== lastThumb) {
       lastThumb = it.thumb;
@@ -90,6 +90,7 @@ export function createCard(item, { onRetry, onInfo } = {}) {
     clear(bl);
     if (it.rating) bl.append(h("span", { class: ["chip", "rating", `r-${it.rating}`], text: it.rating.toUpperCase(), title: RATINGS[it.rating] }));
     if (it.score != null) bl.append(h("span", { class: "chip score", text: `${it.score > 0 ? "+" : ""}${it.score}`, title: "Score" }));
+    if (it.seen) bl.append(h("span", { class: "chip seen", text: `👁 ${it.seen}`, title: `You opened this post ${it.seen === 1 ? "once" : `${it.seen} times`}` }));
 
     // bottom-right: video length (or type), file type
     clear(br);

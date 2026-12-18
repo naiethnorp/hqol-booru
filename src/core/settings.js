@@ -10,11 +10,11 @@ const SETTINGS_VERSION = 1;
 export const DEFAULTS = {
   version: SETTINGS_VERSION,
   enabled: true, // use the HQoL Booru view (false = site's own view)
-  mode: "all", // all (highlight ticked tags) | only (only galleries with them)
-  hideMode: "blur", // galleries with a hidden tag: blur | remove
+  mode: "all", // all (highlight ticked tags) | only (only posts with them)
+  hideMode: "blur", // posts with a hidden tag: blur | remove
   cardSize: "auto", // auto (small on narrow screens, else medium) | s | m | l
   theme: "auto", // auto | dark | light
-  showTitle: true,
+  showTitle: true, // caption lines (copyright, character, artist)
   hoverPreview: true,
   hoverDelay: 350,
   infiniteScroll: false,
@@ -32,19 +32,25 @@ export const DEFAULTS = {
     next: "ArrowRight",
     view: "v",
     settings: "s",
-    readerMode: "m",
-    readerFit: "f",
-    readerGrid: "g",
-    readerBack: "b",
+    lbFit: "f", // lightbox: change fit
+    lbInfo: "i", // lightbox: tags and details
+    lbPost: "p", // lightbox: open the post page
+    back: "b", // post page: back to the list
   },
-  readerMode: "single", // single | strip
-  readerFit: "auto", // auto (height for single, width for strip) | width | height | original
-  readerDir: "auto", // auto (the site's) | ltr | rtl
-  readerPreload: 20, // pages loaded ahead
-  readerRemember: true, // keep the last page read per gallery (continue, "12/42" on cards)
+  lightbox: true, // click a card: view the post over the list (off: open the post page)
+  lightboxFit: "contain", // contain (whole post on screen) | width | original
+  lightboxPreload: 2, // posts loaded ahead in the lightbox
+  lightboxInfo: true, // tags and details beside the post
+  videoVolume: 100, // 0-100, lightbox and post page
+  videoAutoplay: true,
+  videoLoop: true,
+  postFit: true, // post page: fit the image or video in the window
+  postScroll: true, // post page: scroll to the image or video
+  seenHours: 15, // a post page opened again after this many hours counts as seen again
+  showSeen: true, // eye chip with the count on posts you opened
   sort: "default", // default | highlight-first | fav-first | score-desc | res-desc | newest | duration-desc
-  galleryDays: 30, // forget gallery info not seen for this many days
-  galleryMax: 20000, // per site; least recently seen go first
+  galleryDays: 30, // forget post info not seen for this many days
+  galleryMax: 50000, // per site; least recently seen go first
   queueDelay: 0, // extra ms between requests (added to the site default)
   debug: false,
   sites: {},
@@ -60,6 +66,9 @@ export const SITE_DEFAULTS = {
   seenHidden: null, // hide list keys when `hidden` was saved: newer ones start hidden
   seenHighlights: null, // highlight list keys when `marked` was saved: newer ones start ticked
   languages: [], // [] = all
+  ratings: [], // ratings shown (g s q e); [] = all
+  media: [], // media types shown (image animated video); [] = all
+  captionRules: {}, // per namespace (copyright, character, artist): rule text, see core/caption.js parseRules
   apiUser: "", // Gelbooru-style DAPI user_id (boards that need a key)
   apiKey: "", // and api_key
 };

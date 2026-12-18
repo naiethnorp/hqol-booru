@@ -8,9 +8,10 @@ import { settings } from "../core/settings.js";
 import { log } from "../core/log.js";
 import { toast } from "../view/toast.js";
 import { probeDuration } from "../core/probe.js";
+import { rememberList } from "./post.js";
 
 /** Item fields that are per-user or per-view, not post info to cache. */
-const NOT_INFO = new Set(["fav", "status", "error", "read", "id"]);
+const NOT_INFO = new Set(["fav", "status", "error", "seen", "id"]);
 const infoOf = (it) => Object.fromEntries(Object.entries(it).filter(([k]) => !NOT_INFO.has(k)));
 
 const HIDDEN = "data-hqolb-hidden";
@@ -65,15 +66,18 @@ export class AreaController {
         onReachEnd: () => settings.get("infiniteScroll") && !this.view.busy && this.loadMore(1),
         openSettings: () => ctx.openSettings(),
         toggleView: () => ctx.toggleView(),
+        open: (id) => ctx.openLightbox?.(this, id),
       },
     });
     this.place(container);
     this.keepAlive = setInterval(() => this.place(), 700);
     this.unsubs = [
       ctx.filter.on("change", () => this.primary && ctx.saveView()),
+      // The list shown, for ← / → on the post pages opened from it.
+      ...(this.primary ? [store.on("add", () => this.saveList()), ctx.filter.on("change", () => this.saveList())] : []),
       ctx.events.on("favs", () => this.applyFavs()),
-      ...(ctx.reading ? [ctx.reading.on("change", (c) => this.applyRead(c))] : []),
-      settings.on("change", ({ key }) => (key === "readerRemember" || key === "*") && ctx.reading && this.applyRead({ all: true })),
+      ...(ctx.seen ? [ctx.seen.on("change", (c) => this.applySeen(c))] : []),
+      settings.on("change", ({ key }) => (key === "showSeen" || key === "*") && ctx.seen && this.applySeen({ all: true })),
     ];
 
     await this.loadPage(this.store.pageLoaded, true);
@@ -128,7 +132,7 @@ export class AreaController {
     try {
       const { items, page } = await ctx.site.loadArea(ctx, this.route, this.area, n);
       if (this.dead) return false;
-      await Promise.all([ctx.galleries?.load(items.map((it) => it.id)), ctx.reading?.load()]);
+      await Promise.all([ctx.galleries?.load(items.map((it) => it.id)), ctx.seen?.load()]);
       if (this.dead) return false;
       for (const it of items) this.prepare(it);
       if (this.route.favoritesPage) ctx.addFavorites?.(items.map((it) => it.id));
@@ -180,7 +184,7 @@ export class AreaController {
       if (hit.stale) (this.stale ||= new Set()).add(it.id);
     } else if (hit && it.media === "video" && it.duration == null && hit.info?.duration != null) it.duration = hit.info.duration;
     if (it.fav == null && ctx.favIds) it.fav = ctx.favIds.has(it.id);
-    it.read = settings.get("readerRemember") ? ctx.reading?.get(it.id) || null : null;
+    it.seen = settings.get("showSeen") ? ctx.seen?.get(it.id)?.n || 0 : 0;
   }
 
   applyFavs() {
@@ -192,14 +196,19 @@ export class AreaController {
     }
   }
 
-  /** Reading progress changed (here or in another tab): update those cards. */
-  applyRead({ id, all } = {}) {
-    const on = settings.get("readerRemember");
+  /** Seen counts changed (here or in another tab): update those cards. */
+  applySeen({ id, all } = {}) {
+    const on = settings.get("showSeen");
     const ids = all ? [...this.store.items.keys()] : id && this.store.items.has(id) ? [id] : [];
     for (const k of ids) {
-      const read = on ? this.ctx.reading.get(k) : null;
-      if (JSON.stringify(read) !== JSON.stringify(this.store.items.get(k).read || null)) this.store.update(k, { read });
+      const seen = on ? this.ctx.seen.get(k)?.n || 0 : 0;
+      if (seen !== (this.store.items.get(k).seen || 0)) this.store.update(k, { seen });
     }
+  }
+
+  saveList() {
+    clearTimeout(this.listTimer);
+    this.listTimer = setTimeout(() => !this.dead && rememberList(this.ctx, this.view.visibleIds()), 500);
   }
 
   /** Background info fetch for every item that needs it. */

@@ -81,7 +81,14 @@ export function cleanEntry(e) {
   let code = String(e.code ?? "").trim();
   if (!isImageCode(code)) code = [...code].slice(0, MAX_CODE).join("");
   const color = COLOR.test(e.color || "") ? e.color.toLowerCase() : "";
-  return { name, code, color, enabled: e.enabled !== false };
+  const out = { name, code, color, enabled: e.enabled !== false };
+  // Tag groups: other tags that count as this entry, and tags that cancel it.
+  const names = (v) => [...new Set((Array.isArray(v) ? v : String(v || "").split(/[,\n]/)).map(normName).filter((n) => n && n !== name))];
+  const match = names(e.match);
+  const unless = names(e.unless);
+  if (match.length) out.match = match;
+  if (unless.length) out.unless = unless;
+  return out;
 }
 
 /** A whole list: cleaned, first entry wins for a repeated name. */

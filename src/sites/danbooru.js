@@ -5,7 +5,7 @@
 
 import { request } from "../core/request.js";
 import { makeTag } from "../core/model.js";
-import { mediaOf, normRating } from "../core/media.js";
+import { mediaOf, normRating, extOf } from "../core/media.js";
 import { withParam, maxPageFromLinks } from "./common.js";
 import { defaultHighlights } from "../core/highlight.js";
 
@@ -63,6 +63,37 @@ export function parsePost(p) {
 /** /posts.json (array) -> Items. */
 export function parsePosts(json) {
   return (Array.isArray(json) ? json : []).filter((p) => p && p.id != null).map(parsePost);
+}
+
+const TYPE_NUM = { 0: "general", 1: "artist", 3: "copyright", 4: "character", 5: "meta" };
+
+/** Post page (/posts/<id>) -> partial item: typed tags from the sidebar, file info from the image container. */
+export function parsePostPage(doc) {
+  const box = doc.querySelector(".image-container[data-id], section[data-id]");
+  const tags = [];
+  for (const li of doc.querySelectorAll("li[data-tag-name]")) {
+    const ns = TYPE_NUM[(li.className.match(/tag-type-(\d)/) || [])[1]];
+    if (ns) tags.push(makeTag(ns, li.getAttribute("data-tag-name")));
+  }
+  const file = box?.getAttribute("data-file-url") || null;
+  const ext = extOf(file);
+  const meta = new Set(tags.filter((t) => t.ns === "meta").map((t) => t.name));
+  const media = mediaOf(ext, { animated: meta.has("animated") });
+  const num = (a) => (box?.getAttribute(a) != null ? Number(box.getAttribute(a)) : null);
+  return {
+    tags,
+    file,
+    ext,
+    media,
+    width: num("data-width"),
+    height: num("data-height"),
+    w: num("data-width"),
+    h: num("data-height"),
+    rating: normRating(box?.getAttribute("data-rating")),
+    score: num("data-score"),
+    sound: media === "video" ? meta.has("sound") || null : null,
+    status: "ok",
+  };
 }
 
 /** Last page from a list page's paginator (its hidden last-page link), capped. */
@@ -152,4 +183,8 @@ export default {
   pageHref(loc, n) {
     return withParam(loc, "page", n);
   },
+
+  postHref: (id) => `/posts/${id}`,
+  parseGalleryPage: (doc) => parsePostPage(doc),
+  searchHref: (name) => `/posts?tags=${encodeURIComponent(name.replace(/ /g, "_"))}`,
 };

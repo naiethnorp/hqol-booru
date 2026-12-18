@@ -5,7 +5,7 @@ import { setChallengeCheck, Queue } from "./core/request.js";
 import { SharedPace } from "./core/pace.js";
 import { Cache } from "./core/storage.js";
 import { GalleryDB } from "./core/gallerydb.js";
-import { ReadDB } from "./core/readdb.js";
+import { SeenDB } from "./core/seendb.js";
 import { settings } from "./core/settings.js";
 import { Emitter } from "./core/events.js";
 import { FilterState } from "./core/store.js";
@@ -21,7 +21,8 @@ import { toast } from "./view/toast.js";
 import { AreaController } from "./features/area.js";
 import { initFavorites } from "./features/favorites.js";
 import { onGalleryPage } from "./features/gallery.js";
-import { ReaderController } from "./features/reader.js";
+import { onPostPage } from "./features/post.js";
+import { initLightbox } from "./features/lightbox.js";
 import { initShortcuts } from "./features/shortcuts.js";
 
 const ROUTE_POLL_MS = 400;
@@ -52,7 +53,7 @@ export function start(site, { version, build }) {
     build,
     cache: new Cache(site.id),
     galleries: new GalleryDB(site.id),
-    reading: new ReadDB(site.id),
+    seen: new SeenDB(site.id),
     queue: new Queue({ ...site.queue, delay: (site.queue?.delay ?? 300) + (settings.get("queueDelay") || 0), pace: new SharedPace(site.id) }),
     events: new Emitter(),
     favIds: null,
@@ -72,6 +73,7 @@ export function start(site, { version, build }) {
   }
   bind(app);
   initFavorites(app);
+  initLightbox(app);
 
   app.openSettings = () => openSettings({ site, ctx: app, onClose: () => app.remount() });
   // Blur or remove galleries with a hidden tag; the choice is also the default.
@@ -89,7 +91,7 @@ export function start(site, { version, build }) {
     const main = app.page?.primary;
     if (!main || !app.filter) return null;
     const f = app.filter.toJSON();
-    const state = { m: f.mode, b: f.hideMode, t: f.marked, x: f.hidden, l: f.languages };
+    const state = { m: f.mode, b: f.hideMode, t: f.marked, x: f.hidden, l: f.languages, r: f.ratings, md: f.media };
     if (main.store.pageLoaded > main.store.pageFirst) state.p = main.store.pageLoaded;
     return state;
   };
@@ -104,6 +106,8 @@ export function start(site, { version, build }) {
     settings.setSite(site.id, "hidden", f.hidden);
     settings.setSite(site.id, "seenHidden", seenKeys(app.filter.hiddenTags, app.filter.hiddenAuthors));
     settings.setSite(site.id, "languages", f.languages);
+    settings.setSite(site.id, "ratings", f.ratings);
+    settings.setSite(site.id, "media", f.media);
   };
   app.fallback = (msg) => {
     toast(`HQoL Booru: ${msg} Showing the site's view.`, { bad: true, ms: 6000 });
@@ -163,7 +167,7 @@ function watchRoutes(app) {
     const k = routeKey();
     if (k === last) return;
     last = k;
-    // The reader puts each page's URL in the address bar itself.
+    // The lightbox puts the post's URL in the address bar itself.
     if (k === app.expectRoute) {
       app.expectRoute = null;
       return;
@@ -225,6 +229,8 @@ function remount(app, { keepPages = true } = {}) {
     marked: ticks(restore?.t || siteCfg.marked || [], siteCfg.seenHighlights, lists.highlightTags, lists.highlightAuthors),
     hidden: ticks(restore?.x || siteCfg.hidden || [], siteCfg.seenHidden, lists.hiddenTags, lists.hiddenAuthors),
     languages: restore?.l || siteCfg.languages || [],
+    ratings: restore?.r || siteCfg.ratings || [],
+    media: restore?.md || siteCfg.media || [],
     highlightTags: activeList(lists.highlightTags),
     hiddenTags: activeList(lists.hiddenTags),
     highlightAuthors: activeList(lists.highlightAuthors),
@@ -236,10 +242,7 @@ function remount(app, { keepPages = true } = {}) {
   if (route.type === "gallery" || route.type === "post") onGalleryPage(app, route);
   page.cleanup = site.onPage?.(app, route) || null;
 
-  if (route.type === "reader" && site.reader) {
-    mountReader(app, page, route);
-    return;
-  }
+  if (route.type === "post" && settings.get("enabled")) page.controllers.push(onPostPage(app, route));
 
   if (!route.areas.length) return;
   if (!settings.get("enabled")) {
@@ -261,31 +264,10 @@ function remount(app, { keepPages = true } = {}) {
   }
 }
 
-/**
- * The HQoL Booru reader, once the site's reader is really there (a bot check can show a
- * "Quick check" page first, at the same URL).
- */
-function mountReader(app, page, route) {
-  const { site } = app;
-  if (site.reader.ready && !site.reader.ready(document)) {
-    log.debug("reader: the site's reader isn't there (bot check?)");
-    return;
-  }
-  if (!settings.get("enabled")) {
-    showFloatingToggle(app);
-    return;
-  }
-  const c = new ReaderController(app, route);
-  page.controllers.push(c);
-  c.mount().then((ok) => {
-    if (!ok && app.page === page) page.controllers = page.controllers.filter((x) => x !== c);
-  });
-}
-
 /** Small pill to switch the HQoL Booru view back on. */
 function showFloatingToggle(app) {
   const route = app.page?.route;
-  if (!route?.areas.length && !(route?.type === "reader" && app.site.reader)) return;
+  if (!route?.areas.length) return;
   const root = createRoot("floating");
   root.host.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483000;";
   root.body.append(

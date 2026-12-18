@@ -1,19 +1,19 @@
-// Reading progress: the last page read per gallery, for the reader's "continue"
-// and the "12/42" chip on cards. Its own IndexedDB database, not the gallery
-// cache: that one forgets galleries not seen for a while, and this is the
-// user's own data. Kept until it passes MAX_PER_SITE (oldest go first).
+// Seen posts: how often each post page was opened (a visit counts again only
+// after a gap, see visit()), for the eye chip on cards. Its own IndexedDB
+// database, not the post cache: that one forgets posts not seen for a while,
+// and this is the user's own data. Kept until it passes MAX_PER_SITE (oldest go first).
 //
-// Record: { k: "<site>:<id>", site, id, page, pages, at }
-// Falls back to memory only (progress lasts for the tab) if IndexedDB is blocked.
+// Record: { k: "<site>:<id>", site, id, n, at }
+// Falls back to memory only (counts last for the tab) if IndexedDB is blocked.
 // Other tabs of the site hear about changes through a BroadcastChannel, so their
 // cards update without a reload. Emits "change" ({ id } or { all: true }).
 
 import { log } from "./log.js";
 import { Emitter } from "./events.js";
 
-const DB_NAME = "hqolb-read";
-const STORE = "read";
-export const MAX_PER_SITE = 10000;
+const DB_NAME = "hqolb-seen";
+const STORE = "seen";
+export const MAX_PER_SITE = 50000;
 
 const req = (r) =>
   new Promise((resolve, reject) => {
@@ -39,7 +39,7 @@ function done(tx) {
   });
 }
 
-export class ReadDB extends Emitter {
+export class SeenDB extends Emitter {
   constructor(site, { idb = globalThis.indexedDB, now = Date.now, max = MAX_PER_SITE, broadcast = typeof BroadcastChannel === "function" } = {}) {
     super();
     this.site = site;
@@ -52,7 +52,7 @@ export class ReadDB extends Emitter {
     this.channel = null;
     if (broadcast) {
       try {
-        this.channel = new BroadcastChannel(`hqolb-read:${site}`);
+        this.channel = new BroadcastChannel(`hqolb-seen:${site}`);
         this.channel.onmessage = (e) => this._remote(e.data);
       } catch {
         this.channel = null;
@@ -67,7 +67,7 @@ export class ReadDB extends Emitter {
       this.map.clear();
       this.emit("change", { all: true });
     } else if (msg.id) {
-      this.map.set(String(msg.id), { page: msg.page, pages: msg.pages, at: msg.at });
+      this.map.set(String(msg.id), { n: msg.n, at: msg.at });
       this.emit("change", { id: String(msg.id) });
     }
   }
@@ -85,7 +85,7 @@ export class ReadDB extends Emitter {
     this.channel = null;
   }
 
-  /** Load this site's progress into memory (once). */
+  /** Load this site's counts into memory (once). */
   load() {
     return (this._loading ||= this._load());
   }
@@ -97,7 +97,7 @@ export class ReadDB extends Emitter {
       const range = IDBKeyRange.bound(`${this.site}:`, `${this.site}:\uffff`);
       const recs = await req(this.db.transaction(STORE).objectStore(STORE).getAll(range));
       recs.sort((a, b) => b.at - a.at);
-      for (const r of recs.slice(0, this.max)) this.map.set(r.id, { page: r.page, pages: r.pages, at: r.at });
+      for (const r of recs.slice(0, this.max)) this.map.set(r.id, { n: r.n, at: r.at });
       const old = recs.slice(this.max);
       if (old.length) {
         const tx = this.db.transaction(STORE, "readwrite");
@@ -105,20 +105,32 @@ export class ReadDB extends Emitter {
         await done(tx);
       }
     } catch (e) {
-      log.debug("reading progress: IndexedDB unavailable, keeping it in memory", e?.message);
+      log.debug("seen posts: IndexedDB unavailable, keeping them in memory", e?.message);
       this.db = null;
     }
     return this.map;
   }
 
-  /** { page, pages, at } or null. Call after load(). */
+  /** { n, at } or null. Call after load(). */
   get(id) {
     return this.map.get(String(id)) || null;
   }
 
-  async set(id, page, pages) {
+  /**
+   * A visit to a post page: counts when the last one is more than `gapMs` ago
+   * (a reload or coming back from the next post doesn't count again).
+   * Returns the record.
+   */
+  async visit(id, gapMs = 15 * 3600 * 1000) {
     await this.load();
-    const rec = { page, pages, at: this.now() };
+    const old = this.get(id);
+    if (old && this.now() - old.at < gapMs) return old;
+    return this.set(id, (old?.n || 0) + 1);
+  }
+
+  async set(id, n) {
+    await this.load();
+    const rec = { n, at: this.now() };
     this.map.set(String(id), rec);
     this.emit("change", { id: String(id) });
     if (this.db) {
@@ -127,13 +139,14 @@ export class ReadDB extends Emitter {
         tx.objectStore(STORE).put({ k: `${this.site}:${id}`, site: this.site, id: String(id), ...rec });
         await done(tx);
       } catch (e) {
-        log.debug("reading progress write failed", e?.message);
+        log.debug("seen write failed", e?.message);
       }
     }
     this._post({ id: String(id), ...rec });
+    return rec;
   }
 
-  /** Forget this site's progress. */
+  /** Forget this site's counts. */
   async clear() {
     await this.load();
     this.map.clear();
@@ -145,12 +158,4 @@ export class ReadDB extends Emitter {
     }
     this._post({ clear: true });
   }
-}
-
-/** Card chip text for a progress record, or null. */
-export function progressLabel(rec, pages) {
-  if (!rec?.page) return null;
-  const total = pages || rec.pages;
-  if (total && rec.page >= total) return { text: `✓ ${total}p`, done: true };
-  return { text: total ? `${rec.page}/${total}` : `p${rec.page}`, done: false };
 }

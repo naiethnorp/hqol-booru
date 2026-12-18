@@ -8,9 +8,8 @@ const PAGE_CSS = `
 [data-hqolb-hidden] { display: none !important; }
 [data-hqolb-wide] { max-width: none !important; }
 hqolb-root { display: block; }
-/* The HQoL Booru reader covers the window; the site's page under it is hidden. */
-html[data-hqolb-reader] { overflow: hidden !important; }
-html[data-hqolb-reader] > body { display: none !important; }
+/* The lightbox covers the window: the page under it doesn't scroll. */
+html[data-hqolb-lightbox] { overflow: hidden !important; }
 `;
 
 let pageStyle = null;

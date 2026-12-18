@@ -47,11 +47,33 @@ export function makeTag(ns, name) {
   return { ns: normName(ns) || "tag", name: normName(name) };
 }
 
-/** Entries of a tag list (highlight or hide tags) whose name appears among the item's plain tags. */
+/** Plain tag names of an item, as a Set. */
+export function plainNames(item) {
+  return new Set((item.tags || []).filter((t) => PLAIN_NS.has(t.ns)).map((t) => t.name));
+}
+
+/**
+ * Does a list entry apply to these plain tag names? Its name or one of its
+ * `match` tags is there, and none of its `unless` tags.
+ */
+export function entryHits(w, names) {
+  const name = normName(w.name);
+  if (!(names.has(name) || (w.match || []).some((m) => names.has(m)))) return false;
+  return !(w.unless || []).some((u) => names.has(u));
+}
+
+/** Entries of a tag list (highlight or hide tags) that apply to the item's plain tags. */
 export function highlightsOf(item, highlightTags) {
   if (!item.tags) return [];
-  const names = new Set(item.tags.filter((t) => PLAIN_NS.has(t.ns)).map((t) => t.name));
-  return highlightTags.filter((w) => names.has(normName(w.name)));
+  const names = plainNames(item);
+  return highlightTags.filter((w) => entryHits(w, names));
+}
+
+/** Entry names that are present as a tag but cancelled by their `unless` tags. */
+export function cancelledOf(item, list) {
+  if (!item.tags) return new Set();
+  const names = plainNames(item);
+  return new Set(list.filter((w) => w.unless?.length && names.has(normName(w.name)) && !entryHits(w, names)).map((w) => normName(w.name)));
 }
 
 /** Entries of an author list whose name appears among the item's artist tags. */

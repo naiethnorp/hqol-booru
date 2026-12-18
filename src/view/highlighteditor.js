@@ -2,6 +2,8 @@
 //   [✓] tag name | shown as (text, emoji or image URL) | preview | color | ×
 // with Add, Export, Import and Reset to defaults. Every change saves at once.
 // The same editor serves Hide tags, Highlight authors and Hide authors (`kind`).
+// Tag lists have a second line per entry: other tags that count as this one
+// ("also matches") and tags that cancel it ("unless").
 
 import { h, clear } from "../core/dom.js";
 import { settings } from "../core/settings.js";
@@ -99,6 +101,27 @@ export function highlightEditor({ site, ctx, kind = "highlightTags" }) {
         render();
       },
     });
+    const listInput = (field, placeholder, title) =>
+      h("input", {
+        type: "text",
+        value: (r[field] || []).join(", "),
+        placeholder,
+        title,
+        onchange: (e) => {
+          r[field] = e.target.value;
+          save();
+          render();
+        },
+      });
+    const sub =
+      noun === "tag"
+        ? h(
+            "div",
+            { class: ["hl-sub", !r.enabled && "disabled"] },
+            listInput("match", "also matches: other tags, comma-separated", "Posts with any of these tags count as this one (a tag group)"),
+            listInput("unless", "unless: tags that cancel it", "Not when the post also has one of these tags"),
+          )
+        : null;
     return h(
       "div",
       { class: ["hl-row", !r.enabled && "disabled"] },
@@ -169,6 +192,7 @@ export function highlightEditor({ site, ctx, kind = "highlightTags" }) {
           render();
         },
       }),
+      sub,
     );
   };
 

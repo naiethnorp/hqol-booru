@@ -35,3 +35,12 @@ test("caption lines are cut with … past the limit; no tags, no lines", () => {
   assert.equal(line.names.length, 5);
   assert.deepEqual(captionLines({ tags: null }), []);
 });
+
+test("caption rules: text form both ways", async () => {
+  const { parseRules, rulesText } = await import("../src/core/caption.js");
+  const r = parseRules("# copyright\nfate/grand_order = fate\nNintendo =\npokemon*\n\nbad line");
+  assert.deepEqual(r, { alias: { "fate/grand order": "fate" }, drop: ["nintendo"], collapse: ["pokemon"] });
+  assert.equal(parseRules("fate/grand order = FGO").alias["fate/grand order"], "FGO");
+  assert.deepEqual(parseRules(rulesText(r)), r);
+  assert.equal(rulesText(null), "");
+});
