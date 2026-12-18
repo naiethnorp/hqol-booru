@@ -60,6 +60,8 @@ export const SITE_DEFAULTS = {
   seenHidden: null, // hide list keys when `hidden` was saved: newer ones start hidden
   seenHighlights: null, // highlight list keys when `marked` was saved: newer ones start ticked
   languages: [], // [] = all
+  apiUser: "", // Gelbooru-style DAPI user_id (boards that need a key)
+  apiKey: "", // and api_key
 };
 
 function merge(base, over) {

@@ -1,4 +1,4 @@
-// Gallery page: save its info to the cache, so list pages don't need to fetch it.
+// Post page: save its info to the cache, so list pages don't need to fetch it.
 
 import { log } from "../core/log.js";
 
@@ -8,7 +8,8 @@ export function onGalleryPage(app, route) {
   try {
     const info = site.parseGalleryPage(document);
     if (info?.tags?.length) {
-      app.galleries?.put(route.galleryId, { tags: info.tags, pages: info.pages ?? null, language: info.language ?? null });
+      const { fav, status, error, ...keep } = info;
+      app.galleries?.put(route.galleryId, keep);
       log.debug("cached gallery", route.galleryId, info.tags.length, "tags");
     }
     if (info?.fav != null && app.favIds) {

@@ -233,7 +233,7 @@ function remount(app, { keepPages = true } = {}) {
   const page = { route, controllers: [], primary: null };
   app.page = page;
 
-  if (route.type === "gallery") onGalleryPage(app, route);
+  if (route.type === "gallery" || route.type === "post") onGalleryPage(app, route);
   page.cleanup = site.onPage?.(app, route) || null;
 
   if (route.type === "reader" && site.reader) {
