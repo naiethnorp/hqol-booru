@@ -42,7 +42,7 @@ export function initFavorites(app) {
     }
   };
 
-  /** Galleries seen on the site's favorites page are favorites. */
+  /** Posts seen on the site's favorites page are favorites. */
   app.addFavorites = (ids) => {
     if (!ids.length) return;
     app.favIds = new Set([...(app.favIds || []), ...ids]);

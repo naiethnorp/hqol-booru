@@ -18,7 +18,7 @@ export const SHORTCUTS = [
   ["next", "Next page / post"],
   ["view", "Switch between HQoL Booru and the site's view"],
   ["settings", "Settings"],
-  ["lbFit", "Lightbox: change fit"],
+  ["lbFit", "Change fit (lightbox, post page)"],
   ["lbInfo", "Lightbox: tags and details"],
   ["lbPost", "Lightbox: open the post page"],
   ["back", "Post page: back to the list"],

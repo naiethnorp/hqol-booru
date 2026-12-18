@@ -127,7 +127,7 @@ export class AreaController {
 
   async loadPage(n, first = false) {
     const { ctx, store, view } = this;
-    view.setBusy(true, first ? "Loading galleries…" : `Loading page ${n}…`);
+    view.setBusy(true, first ? "Loading posts…" : `Loading page ${n}…`);
     view.setError(null);
     try {
       const { items, page } = await ctx.site.loadArea(ctx, this.route, this.area, n);

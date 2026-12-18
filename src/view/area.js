@@ -14,13 +14,13 @@ import { RATINGS } from "../core/media.js";
 import { parseRules } from "../core/caption.js";
 
 const MODES = [
-  ["all", "All", "▦", "All galleries, ticked tags highlighted (h)"],
-  ["only", "Only", "◎", "Only galleries with a highlighted tag (o)"],
+  ["all", "All", "▦", "All posts, ticked tags highlighted (h)"],
+  ["only", "Only", "◎", "Only posts with a highlighted tag (o)"],
 ];
 // What happens to galleries with a hidden tag; the button shows the current one.
 const HIDE_MODES = {
-  blur: ["Blur", "▒", "Galleries with a hidden tag are blurred (x: remove them instead)"],
-  remove: ["Remove", "⊘", "Galleries with a hidden tag are removed (x: blur them instead)"],
+  blur: ["Blur", "▒", "Posts with a hidden tag are blurred (x: remove them instead)"],
+  remove: ["Remove", "⊘", "Posts with a hidden tag are removed (x: blur them instead)"],
 };
 const MAX_SUGGESTIONS = 12;
 
@@ -193,7 +193,7 @@ export class AreaView {
     const sortSelect = () =>
       h(
         "select",
-        { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
+        { title: "Sort the loaded posts", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
         SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v })),
       );
     // One in the bar, one in the ⋯ menu (very narrow bars), kept in step by applySort.
@@ -274,7 +274,7 @@ export class AreaView {
     this.hideLbl.textContent = label;
     this.hideIc.textContent = icon;
     this.hideBtn.title = title;
-    this.hideBtn.setAttribute("aria-label", `Hidden galleries: ${label}`);
+    this.hideBtn.setAttribute("aria-label", `Hidden posts: ${label}`);
     this.hideBtn.classList.toggle("on", this.filter.hideMode === "remove");
     this.panelBtn.classList.toggle("on", !this.panels?.tags.hidden);
     this.authorBtn.classList.toggle("on", !this.panels?.authors.hidden);
@@ -471,7 +471,7 @@ export class AreaView {
       class: "search",
       type: "search",
       placeholder: P.find,
-      title: `Enter: highlight the ${P.noun}. Shift+Enter: hide galleries with it`,
+      title: `Enter: highlight the ${P.noun}. Shift+Enter: hide posts with it`,
       autocomplete: "off",
       value: st.query,
       oninput: (e) => {
@@ -586,7 +586,7 @@ export class AreaView {
                           h("button", {
                             class: "sug-hide",
                             text: "⊘",
-                            title: "Hide galleries with this (Shift+Enter)",
+                            title: "Hide posts with this (Shift+Enter)",
                             "aria-label": `Hide ${c.key}`,
                             onmousedown: (e) => {
                               e.preventDefault();
@@ -596,7 +596,7 @@ export class AreaView {
                           }),
                         ),
                       )
-                    : h("div", { class: "sug none", text: counts.size ? `No ${P.noun} matches` : `${P.pickedTitle} appear as galleries load` }),
+                    : h("div", { class: "sug none", text: counts.size ? `No ${P.noun} matches` : `${P.pickedTitle} appear as posts load` }),
                 )
               : null,
           ),

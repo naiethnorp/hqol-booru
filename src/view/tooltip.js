@@ -135,7 +135,6 @@ export class Tooltip {
       item.score != null && `score ${item.score}`,
       item.favorites != null && `♥ ${item.favorites.toLocaleString()}`,
       item.fav && "in your favorites",
-      item.pages && `${item.pages} pages`,
       item.language && langName(item.language),
     ].filter(Boolean);
     if (meta.length) side.append(h("div", { class: "meta", text: meta.join(" · ") }));

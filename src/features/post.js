@@ -1,6 +1,6 @@
 // Post page: fit the image or video in the window and scroll to it, set the
 // video's volume, add the file when the site shows none, count the visit, and
-// ← / → through the list the post was opened from (b: back to it).
+// ← / → through the list the post was opened from (b: back to it, f: fit).
 
 import { settings } from "../core/settings.js";
 import { h } from "../core/dom.js";
@@ -26,22 +26,28 @@ export function onPostPage(app, route) {
   const media = () => document.querySelector(MEDIA_SEL);
 
   /** Fit, scroll, volume: once the element is there. */
+  const FIT = { maxWidth: "95vw", maxHeight: "95vh", width: "auto", height: "auto", objectFit: "contain" };
+  let fitted = false;
+  const fit = (el, on) => {
+    fitted = on;
+    for (const [k, v] of Object.entries(FIT)) el.style[k] = on ? v : "";
+  };
   const setUp = (el) => {
     if (!el || el.dataset.hqolb) return;
     el.dataset.hqolb = "1";
-    if (settings.get("postFit")) {
-      Object.assign(el.style, { maxWidth: "95vw", maxHeight: "95vh", width: "auto", height: "auto", objectFit: "contain" });
-    }
-    if (el instanceof HTMLVideoElement) {
-      el.volume = Math.max(0, Math.min(1, (Number(settings.get("videoVolume")) || 0) / 100));
-      el.loop = !!settings.get("videoLoop");
-      if (settings.get("videoAutoplay") && el.paused) el.play().catch(() => {});
+    if (settings.get("postFit")) fit(el, true);
+    // The player may be a wrapper around the <video> (danbooru's video component).
+    const video = el instanceof HTMLVideoElement ? el : el.querySelector("video");
+    if (video) {
+      video.volume = Math.max(0, Math.min(1, (Number(settings.get("videoVolume")) || 0) / 100));
+      video.loop = !!settings.get("videoLoop");
+      if (settings.get("videoAutoplay") && video.paused) video.play().catch(() => {});
     }
     if (settings.get("postScroll")) {
       const scroll = () => !dead && window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 2 });
       scroll();
       // The image's size may change the layout once it loads.
-      el.addEventListener(el instanceof HTMLVideoElement ? "loadedmetadata" : "load", scroll, { once: true });
+      (video || el).addEventListener(video ? "loadedmetadata" : "load", scroll, { once: true });
     }
   };
 
@@ -87,6 +93,13 @@ export function onPostPage(app, route) {
     if (at >= 0 && (is("next") || e.key === "ArrowRight") && at + 1 < list.ids.length) to = site.postHref?.(list.ids[at + 1]);
     else if (at >= 0 && (is("prev") || e.key === "ArrowLeft") && at > 0) to = site.postHref?.(list.ids[at - 1]);
     else if (is("back")) to = list?.url || null;
+    else if (is("lbFit") && media()) {
+      // f: fit to the window or back to the site's own size.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      fit(media(), !fitted);
+      return;
+    }
     if (!to) return;
     e.preventDefault();
     e.stopImmediatePropagation();
